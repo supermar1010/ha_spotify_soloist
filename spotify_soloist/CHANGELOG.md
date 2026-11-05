@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.5
+
+- The 0.1.4 watchdog never noticed when Soloist played without sound (for
+  example after unplugging and replugging the audio device), because the
+  add-on misread Soloist's log lines. It now recognises "playing", "paused"
+  and "stopped" correctly, so it warns and, after a minute, restarts Soloist
+  as intended.
+- With `verbose` on, the "started playing" audio snapshots now follow real
+  playback. Before, they fired at the wrong times (also while paused).
+
 ## 0.1.4
 
 - Soloist could keep showing "playing" without any sound after Home

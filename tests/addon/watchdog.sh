@@ -20,7 +20,9 @@ if [[ "${1:-}" == --version ]]; then
     exit 0
 fi
 while true; do
-    echo "$(date '+%F %T.000'): ${FAKE_STATE:-playing} spotify:track:abc \"Title\" by \"Artist\" [0:00 / 3:02]"
+    # Soloist's real line format, including the trailing colour reset.
+    printf '%s I [f:81    ] %s spotify:track:abc "Title" by "Artist" [0:00 / 3:02]\e[0m\n' \
+        "$(date '+%T.000')" "${FAKE_STATE:-playing}"
     sleep 1
 done
 FAKE
@@ -192,7 +194,7 @@ scenario_snapshot_on_playing() {
     wait_log "Audio (Soloist started playing)" 5 || { finish; return 1; }
     sleep 1
     # Soloist's own line is passed through, and the snapshot has the details.
-    grep -q ": playing spotify:track:abc" "${T}/log" || { finish; return 1; }
+    grep -q "] playing spotify:track:abc" "${T}/log" || { finish; return 1; }
     grep -q "default sink hdmi" "${T}/log" || { finish; return 1; }
     grep -q "sink dac (#20) state=RUNNING mute=false volume=100% latency=1500us" "${T}/log" || { finish; return 1; }
     grep -q "Soloist stream #7 on dac corked=false mute=false volume=100%" "${T}/log" || { finish; return 1; }
@@ -239,7 +241,7 @@ scenario_verbose_off_adds_nothing() {
     wait_log "Output dac appeared" 5 || { finish; return 1; }
     sleep 4
     # Playing, an appearing output and a move log no snapshot without verbose.
-    grep -q ": playing spotify:track:abc" "${T}/log" || { finish; return 1; }
+    grep -q "] playing spotify:track:abc" "${T}/log" || { finish; return 1; }
     ! grep -q "Audio (\|signal=\|latency=[0-9]*us buffer" "${T}/log" || { finish; return 1; }
     [[ ! -e "${T}/parec_args" ]] || { finish; return 1; }
     stop_soloist
@@ -302,6 +304,31 @@ scenario_verbose_followup_after_move() {
     watch_audio dac &
     wait_log "Audio (2 s after move)" 8 || { finish; return 1; }
     finish
+}
+
+# Lines copied from a real Soloist log (5 Nov 2026). Only the status lines
+# change the play state; similar-looking lines must not.
+scenario_parses_real_soloist_lines() {
+    setup
+    local esc=$'\e[0m' state stamp
+    state_after() {
+        rm -f "${PLAY_STATE}"
+        printf '%s\n' "$@" | track_soloist_output >/dev/null
+        state=""
+        [[ -r "${PLAY_STATE}" ]] && read -r state stamp <"${PLAY_STATE}"
+    }
+    state_after "16:34:40.617 I [f:1699                          ] AudioTrackPlayer: playing current track. Start Reason: \"appload\", Track URI: spotify:track:244RdwCqREWHC3886ZDsME${esc}" \
+        "16:36:26.355 I [f:367                           ] Playing music set to 'true'${esc}" \
+        "16:36:24.236 I [f:648                           ] openTrackPlayer - skip seek since start_position: 882 and current_position: 882 (set in prepare())${esc}"
+    [[ -z "${state}" ]] || { finish; return 1; }
+    state_after "16:34:18.822 I [f:81                            ] playing spotify:track:244RdwCqREWHC3886ZDsME \"The Better Life\" by \"Giant Rooks\" [0:00 / 4:29]${esc}"
+    [[ "${state}" == playing ]] || { finish; return 1; }
+    state_after "16:36:24.896 I [f:81                            ] paused spotify:track:244RdwCqREWHC3886ZDsME \"The Better Life\" by \"Giant Rooks\" [0:00 / 4:29]${esc}"
+    [[ "${state}" == idle ]] || { finish; return 1; }
+    state_after "16:34:29.202 I [f:204                           ] stopped${esc}"
+    [[ "${state}" == idle ]] || { finish; return 1; }
+    # The line itself is passed through unchanged.
+    [[ "$(printf '%s\n' "x ] stopped${esc}" | track_soloist_output)" == "x ] stopped${esc}" ]] || { finish; return 1; }
 }
 
 for s in $(declare -F | awk '$3 ~ /^scenario_/ { print $3 }'); do

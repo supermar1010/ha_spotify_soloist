@@ -216,10 +216,14 @@ track_soloist_output() {
     local line msg playing=false
     while IFS= read -r line || [[ -n "${line}" ]]; do
         echo "${line}"
-        # Lines look like "2026-10-18 16:37:22.049: playing spotify:track:...".
-        msg="${line#*: }"
+        # Lines look like
+        #   16:34:18.822 I [f:81    ] playing spotify:track:... [0:00 / 4:29]<ESC>[0m
+        # The message follows the first "] ". Match whole status words only:
+        # other lines such as "AudioTrackPlayer: playing current track" or
+        # "Playing music set to 'true'" must not count.
+        msg="${line#*] }"
         case "${msg}" in
-            "playing "*)
+            "playing spotify:"*)
                 set_play_state playing
                 if [[ "${playing}" == false ]]; then
                     playing=true
@@ -228,7 +232,7 @@ track_soloist_output() {
                     routine_snapshot "Soloist started playing" &
                 fi
                 ;;
-            "paused "* | stopped*)
+            "paused spotify:"* | stopped | "stopped"$'\e'*)
                 playing=false
                 set_play_state idle
                 ;;
