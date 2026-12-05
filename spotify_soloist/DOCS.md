@@ -29,9 +29,36 @@ restart the add-on. The log shows the output in use at startup
 (`Audio output: ...`).
 
 The output may come and go, for example a USB DAC that an automation switches
-on when music starts. While it is missing, Soloist plays to the system default
-output. As soon as it appears, the add-on moves playback to it and logs
+on when music starts. If it disappears while Soloist has an audio stream (for
+example while paused), the stream falls back to the system default output.
+As soon as the output appears again, the add-on moves playback to it and logs
 `Moved playback to ...`.
+
+Since Soloist 2.0 (December 2026), Soloist cannot *start* playback while the
+output is missing. Pressing play then fails without a sound and the player
+stays paused: Home Assistant never sees "playing" or "buffering", so an
+automation that switches the output on when playback starts does not run.
+Switch the output on when the device is selected in Spotify instead:
+
+- Turn the output on when the media player leaves `off` (the device was
+  picked as the Spotify Connect target), then press play again once the
+  output is ready.
+- When an automation switches the output off, also turn the media player off
+  (`media_player.turn_off`), so the device is released. Picking it again in
+  Spotify then turns the output back on.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: media_player.my_soloist
+    from: "off"
+actions:
+  - action: switch.turn_on
+    target: {entity_id: switch.dac_power}
+  - delay: {seconds: 10}   # until the DAC is ready
+  - action: media_player.media_play
+    target: {entity_id: media_player.my_soloist}
+```
 
 The log also shows `Output ... appeared` / `disappeared`. If Soloist reports
 playing but has no audio stream for 20 seconds (for example after Home
